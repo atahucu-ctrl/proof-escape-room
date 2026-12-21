@@ -1,27 +1,27 @@
-// PROOF — feed the starter, the dough lifts the key.
-// A bakery escape room for make.fun's best-escape-room-game bounty: you are locked in the
-// proofing room at dawn, the only door is chained, and the brass padlock key is sunk in
-// "Mother", the giant jar of sourdough starter on the table. Feed her flour + water and the
-// rising dough physically lifts the key to the surface. Stoke the brick oven to hurry the
-// rise — but run it hot too long and Mother overproofs and collapses, key and all.
+// PROOF v2 — feed the starter, the dough lifts the key.
+// A bakery escape room for make.fun's best-escape-room-game bounty: locked in the
+// proofing room at the uneasy edge of dawn, the only door chained, its brass key sunk
+// in "Mother", the giant jar of sourdough starter. The escape is one cross-chained
+// recipe, every step clued in plain sight: vent the steam valve (the cabinet gauge
+// lies until vented), dial the proofing cabinet to the thermometer note's 24°C for
+// flour/water/salt/milk, weigh the salt exact (10g) on the brass scale, bribe the
+// window cat with milk for the brass spoon, stir the feed mix in the bowl, feed
+// Mother and watch the dough lift the key. Side chains: the pantry keypad code is the
+// recipe card itself (500 flour, 350 water, 50 starter, 10 salt -> 5-3-5-1), ringing
+// the clock chime back on three bells wins honey (rise +50%), and the seeded market
+// loaf needs seeds + rye + a warm oven. Full-hot without honey overproofs Mother
+// just before the key surfaces. ?seed=N re-rolls recipe, temperature and chime.
 //
-// Content, counted from game/src/data.js (not marketing): 1 room in a single frame, 3 locks
-// (proofing-cabinet temperature dial at 24°C, pantry keypad whose code 5-3-5-1 is the first
-// digit of each amount on the recipe card in plain sight — 500 flour, 350 water, 50 starter,
-// 10 salt — and the chained door padlock), 27 clickable hotspots, 9 clues, 6 ingredients
-// (flour, water, salt, honey, seeds, rye), 4 endings (escape with the seeded loaf, escape
-// plain, overproof collapse, caught at sunrise). An 8-minute dawn countdown, a big rise
-// meter, an always-visible inventory bar, hints, pause, restart, and WebAudio synth SFX
-// (clicks, keypad beeps, lock dings, dough bubbles, oven crackle) with no audio files.
+// Content, counted from game/src/data.js and endings.js: 1 room in a single frame,
+// 3 locks, 40 clickable hotspots, 14 clues in a journal with a chain tracker,
+// 8 ingredients (16 items), 6 endings, 8 achievements, score + S/A/B/C grade,
+// tiered hints after a stall, portrait-phone layout, WebAudio synth SFX.
 //
-// How to play: click hotspots. Dial the cabinet to 24°C for flour/water/salt, click Mother
-// to feed her, click the oven to stoke it (off/warm/hot), add honey for speed or salt for
-// stability, take the key when it surfaces, crack the pantry keypad from the recipe card,
-// seed the market loaf if you want the good ending, unlock the chain, and leave before dawn.
-// Keys: digits for the keypad, arrow keys + Enter for the dial, H hint, I inventory,
-// P pause, R restart. Deterministic screenshot states: ?shot=cover|room|keypad|escape&seed=7.
+// How to play: click hotspots; panels open beside the room, never over it.
+// Keys: digits, arrows + Enter, J journal, H hint, P pause, R restart, N new seed.
+// Deterministic screenshot states: ?shot=cover|dial|keypad|escape&seed=7.
 //
-// The game is this directory's game/ folder, plain static files a desktop browser loads
+// The game is this directory's game/ folder, plain static files a browser loads
 // offline (game/index.html and its ES modules, no library and no network request), and this
 // program hands it in: it copies game/ and screenshots/ to /output and writes
 // /output/dossier.json with the vendored make.fun library.
