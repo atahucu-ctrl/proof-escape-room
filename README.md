@@ -1,8 +1,8 @@
 # 🍞 PROOF — feed the starter, the dough lifts the key
 
-[![make.fun](https://make.fun/badge/best-escape-room-game-20261221-1600.svg)](https://make.fun/bounty/best-escape-room-game-20261221-1600)
-[![rank](https://make.fun/badge/best-escape-room-game-20261221-1600/rank.svg?owner=atahucu-ctrl&repo=proof-escape-room)](https://make.fun/bounty/best-escape-room-game-20261221-1600)
-[![reward](https://make.fun/badge/best-escape-room-game-20261221-1600/reward.svg?owner=atahucu-ctrl&repo=proof-escape-room)](https://make.fun/bounty/best-escape-room-game-20261221-1600)
+[![make.fun · best-escape-room-game-20261221-1600](https://make.fun/badge/best-escape-room-game-20261221-1600.svg)](https://make.fun/bounty/best-escape-room-game-20261221-1600?utm_source=github&utm_medium=readme&utm_campaign=best-escape-room-game-20261221-1600)
+[![rank](https://make.fun/badge/best-escape-room-game-20261221-1600/atahucu-ctrl/proof-escape-room/rank.svg)](https://make.fun/bounty/best-escape-room-game-20261221-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-escape-room-game-20261221-1600)
+[![reward](https://make.fun/badge/best-escape-room-game-20261221-1600/atahucu-ctrl/proof-escape-room/reward.svg)](https://make.fun/bounty/best-escape-room-game-20261221-1600?utm_source=github&utm_medium=readme&utm_campaign=best-escape-room-game-20261221-1600)
 
 **PROOF — feed the starter, the dough lifts the key: 1 room, 3 locks, 27 hotspots, 9 clues, 6 ingredients, 4 endings**
 
