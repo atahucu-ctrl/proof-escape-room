@@ -1,30 +1,39 @@
-// PROOF v2 — feed the starter, the dough lifts the key.
-// A bakery escape room for make.fun's best-escape-room-game bounty: locked in the
-// proofing room at the uneasy edge of dawn, the only door chained, its brass key sunk
-// in "Mother", the giant jar of sourdough starter. The escape is one cross-chained
-// recipe, every step clued in plain sight: vent the steam valve (the cabinet gauge
-// lies until vented), dial the proofing cabinet to the thermometer note's 24°C for
-// flour/water/salt/milk, weigh the salt exact (10g) on the brass scale, bribe the
-// window cat with milk for the brass spoon, stir the feed mix in the bowl, feed
-// Mother and watch the dough lift the key. Side chains: the pantry keypad code is the
-// recipe card itself (500 flour, 350 water, 50 starter, 10 salt -> 5-3-5-1), ringing
-// the clock chime back on three bells wins honey (rise +50%), and the seeded market
-// loaf needs seeds + rye + a warm oven. Full-hot without honey overproofs Mother
-// just before the key surfaces. ?seed=N re-rolls recipe, temperature and chime.
+// PROOF v3 — feed the starter, the dough lifts the key.
+// A cinematic dawn bakery escape room for make.fun's best-escape-room-game
+// bounty: locked in the proofing room at the uneasy edge of dawn, the only
+// door chained, its brass key sunk in "Mother", the giant jar of sourdough
+// starter. The escape is one cross-chained recipe, every step clued in plain
+// sight: vent the steam valve, calibrate the thermometer in the ice bucket
+// (dial = note + offset), dial the proofing cabinet for wheat/water/salt/
+// milk, trade a crumb to the mouse for the mill crank, crank wheat to flour,
+// weigh the salt exact, bribe the window cat with milk for the brass spoon,
+// stir the feed mix, rest it in the proofing basket till it domes, feed
+// Mother and watch the dough lift the key. Side chains: the pantry keypad
+// code is the recipe card itself (500 flour, 350 water, 50 starter, 10 salt
+// -> 5-3-5-1), tuning the radio static to the dawn broadcast sings the clock
+// chime whose bells win honey (rise +50%), and the seeded market loaf needs
+// seeds + rye + oats + a warm oven. Full-hot without honey overproofs Mother
+// just before the key surfaces; a sour basket still escapes, differently.
+// ?seed=N re-rolls recipe, temperatures, calibration offset, radio
+// frequency and chime — every clue follows, so any seed stays solvable.
 //
-// Content, counted from game/src/data.js and endings.js: 1 room in a single frame,
-// 3 locks, 40 clickable hotspots, 14 clues in a journal with a chain tracker,
-// 8 ingredients (16 items), 6 endings, 8 achievements, score + S/A/B/C grade,
-// tiered hints after a stall, portrait-phone layout, WebAudio synth SFX.
+// Content, counted from game/src/data.js and endings.js: 1 room in a single
+// frame, 3 locks, 56 clickable hotspots, 20 clues in a journal with a
+// 12-step chain tracker, 12 ingredients (23 items), 9 endings,
+// 13 achievements, score + S/A/B/C grade, tiered hints after a stall,
+// portrait-phone layout, WebAudio synth SFX, painterly dawn light with
+// almost no in-scene labels (three lock chips + the big recipe card).
 //
-// How to play: click hotspots; panels open beside the room, never over it.
-// Keys: digits, arrows + Enter, J journal, H hint, P pause, R restart, N new seed.
+// How to play: click hotspots; panels open beside the room, never over
+// Mother. Keys: digits, arrows + Enter, J journal, H hint, P pause,
+// R restart, N new seed.
 // Deterministic screenshot states: ?shot=cover|dial|keypad|escape&seed=7.
 //
-// The game is this directory's game/ folder, plain static files a browser loads
-// offline (game/index.html and its ES modules, no library and no network request), and this
-// program hands it in: it copies game/ and screenshots/ to /output and writes
-// /output/dossier.json with the vendored make.fun library.
+// The game is this directory's game/ folder, plain static files a browser
+// loads offline (game/index.html and its ES modules, no library and no
+// network request), and this program hands it in: it copies game/ and
+// screenshots/ to /output and writes /output/dossier.json with the vendored
+// make.fun library.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:

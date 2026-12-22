@@ -1,47 +1,50 @@
-// Endings, score and grades for PROOF v2. Six ways the dawn can find you.
+// Endings, score and grades for PROOF v3. Nine ways the dawn can find you.
 import { CLUES } from './data.js';
 
 export const ENDINGS = [
-  { id: 'dawn-cat-loaf', name: 'Out at dawn, cat & loaf', escaped: true,
-    text: 'The chain falls, dawn spills violet-to-gold, and you slip out with the seeded loaf under one arm and the cat riding your shoulder like it planned the whole escape. It did.' },
-  { id: 'dawn-loaf', name: 'Out at dawn, loaf in hand', escaped: true,
-    text: 'The chain falls, dawn spills in, and you slip out carrying the seeded market loaf. Behind you, Mother waves a single bubble goodbye.' },
-  { id: 'dawn-plain', name: 'Out at dawn', escaped: true,
-    text: 'The chain falls and dawn spills in. You escape — hungry, flour-dusted, but free. The cat watches you go, unimpressed.' },
-  { id: 'dawn-burnt', name: 'Out at dawn, burnt offering', escaped: true,
-    text: 'You escape carrying a loaf the colour of a chimney. The market will have questions. So will the bakers. But you are out, and the dawn is yours.' },
-  { id: 'overproof', name: 'Overproof collapse', escaped: false,
-    text: 'Mother sighs, slumps, and takes the key back down with her. The bakers find you at dawn, explaining yourself to a jar.' },
-  { id: 'sunrise', name: 'Caught at sunrise', escaped: false,
-    text: 'The clock strikes dawn. Keys rattle outside. You are still inside, holding a spoon, while the cat pretends it has never seen you before.' },
+  { id: 'dawn-cat-loaf', name: 'Out at dawn, cat & loaf', escaped: true, text: 'Door open, sky apricot, cat on your shoulder, seeded loaf under your arm. The bakers will never know.' },
+  { id: 'dawn-loaf', name: 'Out at dawn, loaf in hand', escaped: true, text: 'You slip out with the market loaf still warm. Behind you, Mother settles, smug and fed.' },
+  { id: 'dawn-cat', name: 'Out at dawn, cat in tow', escaped: true, text: 'No loaf, but the cat has chosen you. That is the rarer prize and you both know it.' },
+  { id: 'dawn-mouse', name: 'Out at dawn, mouse aboard', escaped: true, text: 'The mouse rides in your apron pocket, crank handle and all. Fair trade, honoured to the end.' },
+  { id: 'dawn-plain', name: 'Out at dawn, empty-handed', escaped: true, text: 'Out. Just out. The chained door clicks shut behind you like it was never a problem.' },
+  { id: 'dawn-burnt', name: 'Out at dawn, burnt offering', escaped: true, text: 'You escape carrying a loaf the colour of a closed door. Mother, at least, is proud of you.' },
+  { id: 'dawn-sour', name: 'Out at dawn, sour triumph', escaped: true, text: 'The basket rested too long and Mother rose sour and furious — but she rose, and you are out.' },
+  { id: 'overproof', name: 'Overproof collapse', escaped: false, text: 'Full-hot and unhoneyed, Mother sighs, folds, and takes the key back down with her. Dawn finds you explaining.' },
+  { id: 'sunrise', name: 'Caught at sunrise', escaped: false, text: 'Keys in the front lock. The bakers arrive to find you, a jar, and a story nobody believes.' },
 ];
-export const endingById = id => ENDINGS.find(e => e.id === id) ?? ENDINGS[2];
+export const endingById = id => ENDINGS.find(e => e.id === id);
 
-// Score rewards locks, clues, the loaf, the cat and dawn to spare;
-// hints and wrong moves cost a little. Grade is the headline.
-export function computeScore(s) {
-  const locks = Object.values(s.locks).filter(Boolean).length;
-  const escaped = s.ending && endingById(s.ending).escaped;
-  return Math.max(0, Math.round(
-    locks * 300
-    + s.cluesFound.size * 40
-    + s.achievements.size * 60
-    + (s.loafTaken ? 250 : 0)
-    + (s.catFollows ? 200 : 0)
-    + (escaped ? Math.floor(s.timeLeft) * 2 : 0)
-    - s.hintsUsed * 25
-    - s.wrongMoves * 5));
+export function pickEnding(s) {
+  const has = id => s.inventory.includes(id);
+  if (s.sour) return 'dawn-sour';
+  if (has('burnt-loaf')) return 'dawn-burnt';
+  if (has('cat-friend') && has('loaf')) return 'dawn-cat-loaf';
+  if (has('loaf')) return 'dawn-loaf';
+  if (has('cat-friend')) return 'dawn-cat';
+  if (has('mouse-friend')) return 'dawn-mouse';
+  return 'dawn-plain';
 }
 
-export function gradeForScore(score, escaped) {
-  if (!escaped) return '—';
+export function scoreFor(s) {
+  let score = 0;
+  if (s.ending && endingById(s.ending)?.escaped) score += 1000;
+  score += s.cluesFound.size * 25;
+  score += s.achievements.size * 60;
+  score += Object.values(s.locks).filter(Boolean).length * 150;
+  if (s.inventory.includes('loaf')) score += 200;
+  if (s.inventory.includes('cat-friend')) score += 150;
+  if (s.inventory.includes('mouse-friend')) score += 120;
+  score += Math.max(0, Math.floor(s.dawnLeft)) * 2;
+  score -= s.hintsUsed * 40;
+  score -= s.wrongMoves * 15;
+  return Math.max(0, score);
+}
+
+export function gradeFor(score) {
   if (score >= 2600) return 'S';
   if (score >= 2100) return 'A';
   if (score >= 1500) return 'B';
   return 'C';
 }
 
-export function endingSummary(s) {
-  const locks = Object.values(s.locks).filter(Boolean).length;
-  return `locks ${locks}/3 · clues ${s.cluesFound.size}/${CLUES.length} · achievements ${s.achievements.size}/8 · hints ${s.hintsUsed} · seed ${s.seed}`;
-}
+export const MAX_CLUES = CLUES.length;

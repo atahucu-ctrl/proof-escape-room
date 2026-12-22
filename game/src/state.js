@@ -1,275 +1,397 @@
-// Pure game state + rules for PROOF v2. No DOM: node imports this and
+// Pure game state + rules for PROOF v3. No DOM: node imports this and
 // playtests the full win path, every ending, and other seeds.
-// The cross-chain: vent -> dial -> weigh salt + cat's spoon -> stir mix ->
-// feed Mother -> dough lifts key -> unchain door. Recipe keypad, clock
-// chime and the seeded loaf hang off that spine as side chains.
-import { DAWN_SECONDS, HOTSPOTS, variantForSeed } from './data.js';
-import {
-  has, give, take, say, learnClue, markProgress, wrongMove, unlockAchievement,
-  ventSteamValve, bribeCat, stirFeedMix, listenToChime, ringBell, finishSeededLoaf,
-} from './puzzles.js';
-import { computeScore, gradeForScore, endingById } from './endings.js';
-import { nextStep } from './journal.js';
-
-export { has, say };
-export { adjustScale, checkScale } from './puzzles.js';
+// The cross-chain: vent -> calibrate in ice -> dial (note + offset) ->
+// crumb-for-crank mouse trade -> mill wheat to flour -> weigh salt exact
+// + cat's spoon -> stir mix -> proofing-basket timing -> feed Mother ->
+// dough lifts key -> unchain door. Recipe keypad, radio-static chime and
+// the seeded loaf hang off that spine as side chains that feed back in
+// (honey speeds the rise, fish wins the cat, butter wins the mouse).
+import { DAWN_SECONDS, hotspotById, variantForSeed } from './data.js';
+import { gradeFor, pickEnding, scoreFor } from './endings.js';
 
 export function createState(seed = 7) {
   return {
     seed, variant: variantForSeed(seed),
-    screen: 'cover', // cover | room | keypad | dial | scale | journal | ending | paused
-    prevScreen: 'room',
-    timeLeft: DAWN_SECONDS, elapsed: 0,
+    started: false, paused: false, screen: 'room',
+    elapsed: 0, dawnLeft: DAWN_SECONDS, lastProgressAt: 0,
     inventory: [], cluesFound: new Set(), achievements: new Set(),
     locks: { dial: false, keypad: false, chain: false },
-    dialTemp: 18, keypadEntry: '',
-    vented: false, scaleGrams: 0, scaleChecks: 0,
-    catFed: false, catFollows: false,
-    chimeHeard: false, chimeProgress: 0, chimeMistakes: 0, honeyTaken: false,
-    fed: false, rise: 8, oven: 0, overproof: 0,
-    honeyBoost: false, saltSteady: false,
-    keySurfaced: false, keyTaken: false,
-    loafTaken: false, burntTaken: false,
-    hintsUsed: 0, clicks: 0, wrongMoves: 0, wrongSinceProgress: 0,
-    lastProgressAt: 0,
-    message: 'Locked in the proofing room. Dawn is coming. Feed Mother.',
-    hover: null, ending: null, score: 0, grade: '—',
-    toast: '', toastUntil: 0,
-    fx: { shake: 0, flash: 0 },
+    message: 'Locked in the proofing room. Dawn is coming. Mother holds the key.',
+    vented: false, calibrated: false, dialValue: 18,
+    keypadEntry: '', scaleGrams: 0, scaleChecks: 0,
+    radioFreq: 88.0, radioHeard: false, chimeHeard: false,
+    chimeProgress: 0, chimeWrong: false, chimeDone: false,
+    millTurns: 0, catStage: 0, mouseStage: 0,
+    basket: { state: 'empty', t: 0 }, sour: false,
+    oven: 0, fed: false, honeyFed: false, rise: 0, overproofRisk: 0,
+    keySurfaced: false, doorUnlocked: false,
+    hintsUsed: 0, wrongMoves: 0,
+    ending: null, score: 0, grade: null,
+    hover: null, toast: null,
   };
 }
 
-export function startGame(s) {
-  if (s.screen === 'cover') {
-    s.screen = 'room';
-    say(s, 'Locked in the proofing room. Three locks between you and dawn — journal on J.');
+export function startGame(s) { s.started = true; return s; }
+const has = (s, id) => s.inventory.includes(id);
+function give(s, id) { if (!has(s, id)) s.inventory.push(id); }
+function take(s, id) { s.inventory = s.inventory.filter(i => i !== id); }
+function clue(s, id) { if (id) s.cluesFound.add(id); }
+function achieve(s, id) { s.achievements.add(id); }
+function progress(s, msg) { s.lastProgressAt = s.elapsed; if (msg) s.message = msg; }
+function say(s, msg) { s.message = msg; }
+
+function finish(s, endingId) {
+  s.ending = endingId;
+  if (endingId.startsWith('dawn-')) {
+    if (s.hintsUsed === 0) achieve(s, 'no-hints');
+    if (s.dawnLeft >= 240) achieve(s, 'speed-dawn');
   }
+  s.score = scoreFor(s);
+  s.grade = gradeFor(s.score);
+  s.screen = 'ended';
 }
 
-// --- lock 1: proofing cabinet dial (steam must be vented first) ------------
-export function setDial(s, temp) {
-  s.dialTemp = Math.max(10, Math.min(40, Math.round(temp)));
-  if (s.locks.dial) return 'open';
-  if (s.dialTemp === s.variant.dialTemp && !s.vented) {
-    wrongMove(s); learnClue(s, 'steam-vent');
-    say(s, `${s.dialTemp}°C on the needle — but the cabinet stays shut. The gauge is lying through steam. Crack the steam valve first.`);
-    return 'unvented';
-  }
-  if (s.dialTemp === s.variant.dialTemp) {
-    s.locks.dial = true;
-    give(s, 'flour'); give(s, 'water'); give(s, 'salt-bag'); give(s, 'milk');
-    learnClue(s, 'dial-temp'); unlockAchievement(s, 'first-lock'); markProgress(s);
-    s.fx.flash = 1;
-    say(s, `${s.variant.dialTemp}°C — click. The proofing cabinet opens: flour, water, salt and a bottle of milk.`);
-    s.screen = 'room';
-    return 'opened';
-  }
-  wrongMove(s);
-  say(s, `Dial set to ${s.dialTemp}°C. The cabinet stays shut. Mother proofs at the thermometer note's number — check it in plain sight.`);
-  return 'shut';
+export function chainSteps(s) {
+  return [
+    { label: 'Vent', done: s.vented },
+    { label: 'Calibrate', done: s.calibrated },
+    { label: 'Dial lock', done: s.locks.dial },
+    { label: 'Mill flour', done: has(s, 'flour') || has(s, 'feed-mix') || has(s, 'proofed-mix') || s.fed },
+    { label: 'Weigh salt', done: has(s, 'measured-salt') || has(s, 'feed-mix') || has(s, 'proofed-mix') || s.fed },
+    { label: 'Cat spoon', done: has(s, 'spoon') },
+    { label: 'Basket proof', done: has(s, 'proofed-mix') || s.fed },
+    { label: 'Feed Mother', done: s.fed },
+    { label: 'Keypad lock', done: s.locks.keypad },
+    { label: 'Radio chime', done: s.chimeDone },
+    { label: 'Seeded loaf', done: has(s, 'loaf') || has(s, 'burnt-loaf') },
+    { label: 'Key & door', done: s.doorUnlocked },
+  ];
 }
 
-// --- lock 2: pantry keypad (the recipe card is the code) -------------------
-export function pressKeypad(s, digit) {
-  if (s.locks.keypad) return 'open';
-  if (digit === 'C') { s.keypadEntry = ''; return 'clear'; }
-  if (digit === '⌫') { s.keypadEntry = s.keypadEntry.slice(0, -1); return 'back'; }
-  if (!/^[0-9]$/.test(digit)) return 'ignore';
-  s.keypadEntry = (s.keypadEntry + digit).slice(0, 4);
-  if (s.keypadEntry.length === 4) {
-    if (s.keypadEntry === s.variant.code) {
-      s.locks.keypad = true;
-      give(s, 'seeds'); give(s, 'rye'); give(s, 'fish');
-      learnClue(s, 'recipe-code'); unlockAchievement(s, 'first-lock'); markProgress(s);
-      s.fx.flash = 1;
-      say(s, `${s.variant.code.split('').join('-')} — the pantry opens: seeds, rye and a fish the cat will have opinions about.`);
-      s.screen = 'room';
-      return 'opened';
+export function clickHotspot(s, id) {
+  if (s.ending) return 'ended';
+  const h = hotspotById(id);
+  if (h?.clue) clue(s, h.clue);
+  const v = s.variant;
+  switch (id) {
+    case 'steam-valve':
+      if (!s.vented) { s.vented = true; progress(s, 'Steam screams out. The gauge needle drops and tells the truth now.'); return 'vented'; }
+      say(s, 'The valve drips, vented and honest.'); return 'look';
+    case 'ice-bucket':
+      if (!s.calibrated) {
+        s.calibrated = true; achieve(s, 'calibrator');
+        progress(s, `Thermometer in the ice: it reads ${v.calibOffset > 0 ? '+' : ''}${v.calibOffset}° off. Dial = note ${v.noteTemp}° ${v.calibOffset >= 0 ? '+' : '−'} ${Math.abs(v.calibOffset)} = ${v.dialTemp}°C.`);
+        return 'calibrated';
+      }
+      say(s, `Calibrated: dial wants ${v.dialTemp}°C (note ${v.noteTemp}° + offset ${v.calibOffset}°).`); return 'look';
+    case 'thermometer':
+      say(s, `Thermometer note, plain sight: "Mother proofs at ${v.noteTemp}°C." ${s.calibrated ? `Calibrated dial: ${v.dialTemp}°C.` : 'But the gauge reads off — calibrate in ice first.'}`);
+      return 'note';
+    case 'dial': case 'cabinet':
+      if (s.locks.dial) { say(s, 'The cabinet stands open, smelling of wheat and milk.'); return 'look'; }
+      s.screen = 'dial'; say(s, 'The proofing cabinet dial. Vent first, calibrate, then note + offset.'); return 'dial';
+    case 'keypad': case 'pantry':
+      if (s.locks.keypad) { say(s, 'The pantry stands open: seeds, rye, oats, poppy, butter, fish.'); return 'look'; }
+      s.screen = 'keypad'; say(s, 'The pantry keypad. Four digits. The recipe card knows them.'); return 'keypad';
+    case 'scale':
+      s.screen = 'scale'; say(s, `The brass scale. The recipe wants exactly ${v.salt}g of salt.`); return 'scale';
+    case 'radio':
+      s.screen = 'radio'; say(s, `Static. The radio card, plain sight: "Dawn broadcast at ${v.radioFreq.toFixed(1)} FM."`); return 'radio';
+    case 'clock':
+      s.chimeHeard = true;
+      say(s, `The clock sings its chime, slow and clear: ${v.chime.join(' – ')}. Ring it back on the bells.`);
+      return 'chime';
+    case 'bell-low': case 'bell-mid': case 'bell-high': {
+      const bell = id.slice(5);
+      if (s.chimeDone) { say(s, 'The bells rest. The honey is yours already.'); return 'done'; }
+      if (bell === v.chime[s.chimeProgress]) {
+        s.chimeProgress++;
+        if (s.chimeProgress >= v.chime.length) {
+          s.chimeDone = true; give(s, 'honey');
+          if (!s.chimeWrong) achieve(s, 'chime-master');
+          progress(s, 'The last bell fades — behind the jam jars, a honey pot clicks free. Honey taken.');
+          return 'honey';
+        }
+        say(s, `The ${bell} bell answers true. ${s.chimeProgress} of ${v.chime.length}.`); return 'bell';
+      }
+      s.chimeProgress = 0; s.chimeWrong = true; s.wrongMoves++;
+      say(s, 'Wrong bell. The chime resets, patient as a cat. Hear it again at the clock or the radio.');
+      return 'wrong';
     }
-    wrongMove(s);
-    const v = s.variant;
-    say(s, `${s.keypadEntry}… buzz. Wrong. The recipe card knows: first digit of ${v.flour} · ${v.water} · ${v.starter} · ${v.salt}, in order.`);
-    s.keypadEntry = '';
+    case 'crumb-shelf': case 'shelves':
+      if (!has(s, 'crumb') && s.mouseStage === 0) { give(s, 'crumb'); progress(s, 'You pocket a fat crumb. Something small would trade for this.'); return 'crumb'; }
+      say(s, h.msg); return 'look';
+    case 'mouse-hole':
+      if (s.mouseStage === 0) {
+        if (has(s, 'crumb')) {
+          take(s, 'crumb'); give(s, 'crank-handle'); s.mouseStage = 1; achieve(s, 'mouse-trader');
+          progress(s, 'A whiskered negotiation. Crumb vanishes; a crank handle slides out. Fair trade.');
+          return 'traded';
+        }
+        say(s, 'Tiny sign: "Crumb for crank. Fair trade. No cats." You need a crumb first.'); return 'no-crumb';
+      }
+      if (!has(s, 'mouse-friend') && (has(s, 'butter') || has(s, 'loaf'))) {
+        give(s, 'mouse-friend');
+        progress(s, 'The mouse inspects your buttered prospects and climbs into your apron pocket. Friends, then.');
+        return 'mouse-friend';
+      }
+      say(s, 'The mouse watches from the dark, crankless and content.'); return 'look';
+    case 'flour-mill': case 'mill-crank': {
+      if (has(s, 'flour') || has(s, 'feed-mix') || has(s, 'proofed-mix') || s.fed) { say(s, 'The mill rests, dusted white. Flour is handled.'); return 'done'; }
+      if (!has(s, 'crank-handle')) { say(s, 'The crank socket is empty. Something small has the handle — and wants a crumb.'); return 'no-crank'; }
+      if (!has(s, 'wheat')) { say(s, 'Handle fitted, hopper empty. The wheat is in the proofing cabinet.'); return 'no-wheat'; }
+      s.millTurns++;
+      if (s.millTurns >= 3) {
+        take(s, 'wheat'); give(s, 'flour'); achieve(s, 'miller');
+        progress(s, 'Third turn — wheat becomes fresh flour, warm from the stones. Flour taken.');
+        return 'milled';
+      }
+      say(s, `Crank… turn ${s.millTurns} of 3. The stones grumble awake.`); return 'crank';
+    }
+    case 'cat':
+      if (s.catStage === 0) {
+        if (has(s, 'milk')) {
+          take(s, 'milk'); give(s, 'spoon'); s.catStage = 1;
+          progress(s, 'Milk accepted. The cat drops the brass spoon at your feet like a toll paid.');
+          return 'spoon';
+        }
+        say(s, 'The cat sits on your spoon and judges you. Milk first. Then we talk.'); return 'no-milk';
+      }
+      if (!has(s, 'cat-friend')) {
+        if (has(s, 'fish')) {
+          take(s, 'fish'); give(s, 'cat-friend'); achieve(s, 'cat-friend');
+          progress(s, 'Fish accepted. The cat is yours now, or you are hers. She will follow you out.');
+          return 'follows';
+        }
+        say(s, 'The cat would follow you for a fish. The pantry smells of fish.'); return 'wants-fish';
+      }
+      say(s, 'The cat purrs against your ankle, ready for dawn.'); return 'look';
+    case 'mixing-bowl': {
+      if (s.fed || has(s, 'proofed-mix') || s.basket.state !== 'empty') { say(s, 'The bowl is scraped clean. The mix is on its way.'); return 'done'; }
+      if (has(s, 'feed-mix')) { say(s, 'The feed mix waits. Rest it in the proofing basket till it domes.'); return 'look'; }
+      if (!has(s, 'spoon')) { say(s, 'Flour, water, exact salt — stirred with a spoon, or not at all. The cat has the spoon.'); return 'no-spoon'; }
+      if (!has(s, 'flour') || !has(s, 'water') || !has(s, 'measured-salt')) {
+        say(s, 'The bowl wants fresh flour, water and exactly-weighed salt.'); return 'missing';
+      }
+      take(s, 'flour'); take(s, 'water'); take(s, 'measured-salt'); give(s, 'feed-mix');
+      progress(s, 'Stirred to a shaggy, living paste. Now rest it in the proofing basket.');
+      return 'mixed';
+    }
+    case 'proofing-basket': {
+      if (s.basket.state === 'empty') {
+        if (has(s, 'feed-mix')) {
+          take(s, 'feed-mix'); s.basket = { state: 'resting', t: 0 };
+          progress(s, 'The mix rests in linen. Watch it dome — too soon is soup, too late is sour.');
+          return 'basketed';
+        }
+        say(s, 'An empty linen basket. Tag: "Rest the mix till it domes."'); return 'look';
+      }
+      if (s.basket.state === 'resting') { say(s, `Still soupy. It needs to dome (${Math.ceil(15 - s.basket.t)}s more).`); return 'too-soon'; }
+      if (s.basket.state === 'domed') {
+        s.basket = { state: 'empty', t: 0 }; give(s, 'proofed-mix'); achieve(s, 'basket-timer');
+        progress(s, 'Domed, glossy, alive. Proofed mix taken — feed Mother now.');
+        return 'proofed';
+      }
+      // sour
+      s.basket = { state: 'empty', t: 0 }; give(s, 'proofed-mix'); s.sour = true;
+      progress(s, 'It rested too long and turned sour — but it is proofed, and Mother is not proud.');
+      return 'sour';
+    }
+    case 'mother': {
+      clue(s, 'mother-feed');
+      if (s.keySurfaced && !has(s, 'brass-key') && !s.doorUnlocked) {
+        give(s, 'brass-key'); progress(s, 'The brass key rides the dough at the rim. You lift it free, warm and yeasty.');
+        return 'key';
+      }
+      if (!s.fed) {
+        if (has(s, 'proofed-mix')) {
+          take(s, 'proofed-mix'); s.fed = true; s.rise = 5;
+          progress(s, 'Mother takes the proofed mix and begins, slowly, to climb. Watch the rise meter lift the key.');
+          return 'fed';
+        }
+        if (has(s, 'feed-mix') || s.basket.state !== 'empty') { say(s, 'Mother wants the mix proofed in the basket first. Patience is an ingredient.'); return 'needs-basket'; }
+        say(s, 'Mother waits, hungry, a brass key sunk in her depths. Feed her the proofed mix.'); return 'hungry';
+      }
+      if (has(s, 'honey') && !s.honeyFed) {
+        take(s, 'honey'); s.honeyFed = true;
+        progress(s, 'Honey folded in. Mother wakes up properly — rise +50%, and hot oven is safe now.');
+        return 'honey';
+      }
+      say(s, `Mother climbs: rise ${Math.floor(s.rise)}%. The key glints closer to the surface.`);
+      return 'rising';
+    }
+    case 'oven': case 'oven-mouth':
+      s.oven = (s.oven + 1) % 3;
+      say(s, ['Oven banked to embers. Slow rise, no risk.', 'Oven warm. A good proofing heat; loaves finish here.', 'Oven HOT. Fast rise — and without honey, Mother may collapse.'][s.oven]);
+      return 'oven';
+    case 'seeded-loaf': {
+      if (has(s, 'loaf') || has(s, 'burnt-loaf')) { say(s, 'The market loaf is handled, for better or worse.'); return 'done'; }
+      if (!has(s, 'seeds') || !has(s, 'rye') || !has(s, 'oats')) { say(s, 'The market loaf wants seeds + rye + oats from the pantry, then a WARM oven.'); return 'missing'; }
+      if (s.oven === 2) {
+        take(s, 'seeds'); take(s, 'rye'); take(s, 'oats'); give(s, 'burnt-loaf');
+        progress(s, 'Hot oven, instant charcoal. The loaf is a burnt offering now.');
+        return 'burnt';
+      }
+      if (s.oven === 1) {
+        take(s, 'seeds'); take(s, 'rye'); take(s, 'oats'); give(s, 'loaf'); achieve(s, 'loaf-keeper');
+        progress(s, 'Seeds, rye, oats, warm oven — the seeded market loaf, golden and singing.');
+        return 'taken';
+      }
+      say(s, 'Cold oven finishes nothing. Warm it — not hot.'); return 'cold-oven';
+    }
+    case 'door': case 'padlock': {
+      if (!s.doorUnlocked) {
+        if (has(s, 'brass-key')) {
+          take(s, 'brass-key'); s.doorUnlocked = true; s.locks.chain = true; achieve(s, 'first-lock');
+          progress(s, 'The brass key turns. The chain slithers down. Dawn leaks in around the door.');
+          return 'unlocked';
+        }
+        say(s, 'Chained and padlocked. Its key is sunk in Mother. Feed her; she does the lifting.');
+        return 'locked';
+      }
+      finish(s, pickEnding(s));
+      return 'escaped';
+    }
+    case 'recipe':
+      say(s, `Recipe card, plain sight: ${v.flour} flour · ${v.water} water · ${v.starter} starter · ${v.salt} salt. First digit of each, in order, is a code.`);
+      return 'recipe';
+    case 'honey-pot':
+      say(s, s.chimeDone ? 'The honey pot stands empty; its contents are at work.' : 'Empty. The full pot hides behind the jam, guarded by the clock chime.');
+      return 'look';
+    default:
+      say(s, h?.msg ?? 'Nothing but flour dust and unease.');
+      return 'look';
+  }
+}
+
+export function setDial(s, temp) {
+  s.dialValue = temp;
+  if (s.locks.dial) return 'opened';
+  if (!s.vented) { say(s, 'The gauge lies in steam. Vent the valve before you dial.'); return 'unvented'; }
+  if (!s.calibrated) { say(s, 'The gauge reads off. Calibrate the thermometer in the ice bucket first.'); return 'uncalibrated'; }
+  if (temp !== s.variant.dialTemp) {
+    s.wrongMoves++;
+    say(s, `The cabinet clicks, unimpressed. Note ${s.variant.noteTemp}° + offset ${s.variant.calibOffset}° — dial that.`);
     return 'wrong';
   }
-  return 'digit';
+  s.locks.dial = true; achieve(s, 'first-lock');
+  for (const i of ['wheat', 'water', 'salt-bag', 'milk']) give(s, i);
+  s.screen = 'room';
+  progress(s, 'The cabinet sighs open: wheat berries, water, salt and milk. No flour — you mill your own.');
+  return 'opened';
 }
 
-// --- Mother: feed the stirred mix, add honey, take the surfaced key --------
-export function feedMother(s) {
-  if (s.keySurfaced && !s.keyTaken) {
-    s.keyTaken = true; give(s, 'brass-key'); markProgress(s); s.fx.flash = 1;
-    say(s, 'You fish the warm brass key off the risen dough with the spoon. Mother approves, bubbling.');
-    return 'key';
+export function pressKeypad(s, digit) {
+  if (s.locks.keypad) return 'opened';
+  s.keypadEntry = (s.keypadEntry + String(digit)).slice(0, 4);
+  if (s.keypadEntry.length < 4) return 'digit';
+  if (s.keypadEntry === s.variant.code) {
+    s.locks.keypad = true; achieve(s, 'first-lock'); s.keypadEntry = '';
+    for (const i of ['seeds', 'rye', 'oats', 'poppy', 'butter', 'fish']) give(s, i);
+    s.screen = 'room';
+    progress(s, 'The pantry opens: seeds, rye, oats, poppy, butter — and a fish the cat will want.');
+    return 'opened';
   }
-  if (s.fed && has(s, 'honey') && !s.honeyBoost) return addHoneyToMother(s);
-  if (s.fed) { say(s, `Mother is rising: ${Math.floor(s.rise)}%. Stoke the oven to hurry her — carefully. Honey would wake her further.`); return 'rising'; }
-  if (has(s, 'feed-mix')) {
-    take(s, 'feed-mix'); s.fed = true; s.saltSteady = true; // exact salt was in the mix
-    learnClue(s, 'mother-feed'); learnClue(s, 'key-in-jar'); learnClue(s, 'salt-steady'); markProgress(s);
-    say(s, 'The stirred mix folds in. Mother wakes, bubbles, and starts to lift the brass key — exact salt keeping her steady.');
-    return 'fed';
+  s.wrongMoves++; s.keypadEntry = '';
+  say(s, 'Wrong code. The recipe card is the code: first digit of each amount, in order.');
+  return 'wrong';
+}
+
+export function adjustScale(s, delta) {
+  s.scaleGrams = Math.max(0, Math.min(30, s.scaleGrams + delta));
+  return s.scaleGrams;
+}
+
+export function checkScale(s) {
+  if (has(s, 'measured-salt') || has(s, 'feed-mix') || has(s, 'proofed-mix') || s.fed) return 'exact';
+  if (!has(s, 'salt-bag')) { say(s, 'No salt to weigh. The salt bag is in the proofing cabinet.'); return 'no-salt'; }
+  s.scaleChecks++;
+  if (s.scaleGrams < s.variant.salt) { s.wrongMoves++; say(s, `Too light — ${s.scaleGrams}g sulks. The recipe wants ${s.variant.salt}g exact.`); return 'light'; }
+  if (s.scaleGrams > s.variant.salt) { s.wrongMoves++; say(s, `Too heavy — ${s.scaleGrams}g stings. The recipe wants ${s.variant.salt}g exact.`); return 'heavy'; }
+  take(s, 'salt-bag'); give(s, 'measured-salt');
+  if (s.scaleChecks === 1) achieve(s, 'perfect-weigh');
+  s.screen = 'room';
+  progress(s, `${s.variant.salt}g exact. The scale dings like a tiny bell. Salt taken.`);
+  return 'exact';
+}
+
+export function tuneRadio(s, freq) {
+  s.radioFreq = Math.round(freq * 10) / 10;
+  if (Math.abs(s.radioFreq - s.variant.radioFreq) < 0.05) {
+    if (!s.radioHeard) {
+      s.radioHeard = true; s.chimeHeard = true; achieve(s, 'radio-ear');
+      progress(s, `The static parts: a dawn broadcast sings the chime slow — ${s.variant.chime.join(' – ')}. Ring it back on the bells for honey.`);
+    } else say(s, `The broadcast hums on: ${s.variant.chime.join(' – ')}.`);
+    return 'heard';
   }
-  learnClue(s, 'mother-feed'); learnClue(s, 'key-in-jar');
-  say(s, 'Mother needs the stirred feed mix: flour + water + exactly-weighed salt, mixed in the bowl with the cat\'s spoon. The brass key glints at the bottom of her jar.');
-  return 'hungry';
+  say(s, `Static at ${s.radioFreq.toFixed(1)}. The card says ${s.variant.radioFreq.toFixed(1)} FM, exact.`);
+  return 'static';
 }
+export function adjustRadio(s, delta) { return tuneRadio(s, s.radioFreq + delta); }
 
-export function addHoneyToMother(s) {
-  if (!has(s, 'honey') || s.honeyBoost) return 'no-honey';
-  take(s, 'honey'); s.honeyBoost = true; learnClue(s, 'honey-boost'); markProgress(s);
-  say(s, 'A spoon of honey folded in. Mother fizzes happily: rise +50%. The decision is speed — watch the overproof meter.');
-  return 'honey';
-}
-
-export function cycleOven(s) {
-  s.oven = (s.oven + 1) % 3;
-  learnClue(s, 'oven-risk');
-  say(s, ['Oven banked down. Mother rises at her own pace.',
-          'Oven WARM. Mother rises twice as fast; the seeded loaf can finish now.',
-          'Oven HOT. Mother races — watch the overproof meter, and keep loaves away!'][s.oven]);
-  return s.oven;
-}
-
-// --- lock 3: chained door ---------------------------------------------------
-export function tryDoor(s) {
-  if (!s.locks.chain) {
-    if (has(s, 'brass-key')) {
-      s.locks.chain = true; unlockAchievement(s, 'first-lock'); markProgress(s); s.fx.flash = 1;
-      say(s, 'The brass key turns. The chain slithers to the floor. Click the door again — dawn is yours.');
-      return 'unlocked';
+export function tick(s, dt) {
+  if (!s.started || s.paused || s.ending) return;
+  s.elapsed += dt;
+  s.dawnLeft -= dt;
+  if (s.basket.state !== 'empty') {
+    s.basket.t += dt;
+    if (s.basket.t >= 45) s.basket.state = 'sour';
+    else if (s.basket.t >= 15) s.basket.state = 'domed';
+  }
+  if (s.fed && !s.keySurfaced) {
+    const base = [1.1, 2.0, 3.4][s.oven];
+    const rate = base * (s.honeyFed ? 1.5 : 1) * (s.sour ? 1.3 : 1);
+    s.rise = Math.min(100, s.rise + rate * dt);
+    if (s.oven === 2 && !s.honeyFed) {
+      s.overproofRisk += dt; // exactly-weighed salt steadies: 18s of grace
+      if (s.overproofRisk >= 18 && s.rise < 100) { finish(s, 'overproof'); return; }
+    } else {
+      s.overproofRisk = Math.max(0, s.overproofRisk - dt * 0.5);
     }
-    wrongMove(s);
-    say(s, 'Chained and padlocked. The brass key is sunk in Mother — feed her and let the dough lift it.');
-    return 'locked';
-  }
-  const ending = s.loafTaken && s.catFollows ? 'dawn-cat-loaf'
-    : s.loafTaken ? 'dawn-loaf'
-    : s.burntTaken ? 'dawn-burnt' : 'dawn-plain';
-  finish(s, ending);
-  return 'escaped';
-}
-
-// --- hotspot dispatch --------------------------------------------------------
-export function clickHotspot(s, id) {
-  s.clicks++;
-  const spot = HOTSPOTS.find(h => h.id === id);
-  if (!spot) return 'none';
-  learnClue(s, spot.clue);
-  switch (id) {
-    case 'mother': return feedMother(s);
-    case 'oven': case 'oven-mouth': return `oven-${cycleOven(s)}`;
-    case 'steam-valve': return ventSteamValve(s);
-    case 'cat': case 'cat-bowl': return bribeCat(s);
-    case 'mixing-bowl': return stirFeedMix(s);
-    case 'clock': return `chime:${listenToChime(s).join(',')}`;
-    case 'bell-low': return ringBell(s, 'low');
-    case 'bell-mid': return ringBell(s, 'mid');
-    case 'bell-high': return ringBell(s, 'high');
-    case 'scale':
-      s.screen = 'scale';
-      say(s, has(s, 'salt-bag')
-        ? `Weigh the salt exact: the recipe wants ${s.variant.salt}g. Adjust, then CHECK.`
-        : 'The brass scale. Salt to the gram — bring the salt bag from the cabinet.');
-      return 'scale';
-    case 'dial': case 'cabinet': case 'thermometer':
-      if (s.locks.dial) { say(s, 'The cabinet stands open and empty. Mother has the flour now.'); return 'open'; }
-      s.screen = 'dial';
-      say(s, s.vented
-        ? `The temperature dial, gauge reading true. The thermometer note says ${s.variant.dialTemp}°C.`
-        : 'The temperature dial — its needle trembles in steam. The valve tag said the gauge lies until vented.');
-      return 'dial';
-    case 'keypad': case 'pantry':
-      if (s.locks.keypad) { say(s, 'The pantry stands open: seeds, rye and fish already in your pockets.'); return 'open'; }
-      s.screen = 'keypad';
-      say(s, 'The pantry keypad. The recipe card is the code, in plain sight.');
-      return 'keypad';
-    case 'door': case 'padlock': return tryDoor(s);
-    case 'seeded-loaf': return finishSeededLoaf(s);
-    case 'honey-pot': return addHoneyToMother(s) === 'honey' ? 'honey' : (say(s, spot.msg), 'msg');
-    case 'recipe': {
-      const v = s.variant;
-      learnClue(s, 'recipe-code'); give(s, 'recipe-note');
-      say(s, `Recipe card: ${v.flour} flour · ${v.water} water · ${v.starter} starter · ${v.salt} salt. First digit of each, in order — that is a 4-digit code.`);
-      return 'recipe';
+    if (s.rise >= 100) {
+      s.keySurfaced = true; achieve(s, 'mother-risen');
+      progress(s, 'Mother domes at the rim — and the brass key surfaces on the dough. Take it.');
     }
   }
-  say(s, spot.msg);
-  return 'msg';
+  if (s.dawnLeft <= 0) { s.dawnLeft = 0; finish(s, 'sunrise'); }
 }
 
-// --- tiered hints: only specific after a real stall -------------------------
+function nextStep(s) {
+  const v = s.variant;
+  if (!s.vented) return 'Click the steam valve by the oven — the gauge lies until vented.';
+  if (!s.calibrated) return 'Calibrate the thermometer in the ice bucket to learn the offset.';
+  if (!s.locks.dial) return `Set the cabinet dial to ${v.dialTemp}°C (note ${v.noteTemp}° + offset ${v.calibOffset}°).`;
+  if (!has(s, 'crank-handle') && !has(s, 'flour') && !s.fed) return 'Take a crumb from the loaf shelf and trade it at the mouse hole for the crank handle.';
+  if (has(s, 'wheat')) return 'Crank the flour mill three times to turn wheat into flour.';
+  if (!has(s, 'measured-salt') && !has(s, 'feed-mix') && !has(s, 'proofed-mix') && !s.fed) return `Weigh exactly ${v.salt}g of salt on the brass scale.`;
+  if (!has(s, 'spoon')) return 'Give the window cat the milk; she drops the brass spoon.';
+  if (!has(s, 'feed-mix') && !has(s, 'proofed-mix') && s.basket.state === 'empty' && !s.fed) return 'Stir flour + water + exact salt in the mixing bowl.';
+  if (has(s, 'feed-mix')) return 'Rest the mix in the proofing basket till it domes (15s), then take it.';
+  if (s.basket.state === 'resting') return 'Wait for the basket mix to dome, then click the basket.';
+  if (s.basket.state === 'domed' || s.basket.state === 'sour') return 'Click the proofing basket to take the proofed mix.';
+  if (!s.fed) return 'Feed Mother the proofed mix.';
+  if (!s.locks.keypad) return `Pantry keypad: the recipe code is ${v.code.split('').join('-')}.`;
+  if (!s.chimeDone) return `Hear the chime at the clock or radio (${v.radioFreq.toFixed(1)} FM), ring ${v.chime.join('-')} on the bells for honey.`;
+  if (has(s, 'honey') && !s.honeyFed) return 'Fold the honey into Mother for a faster, safer rise.';
+  if (!has(s, 'loaf') && !has(s, 'burnt-loaf') && has(s, 'seeds')) return 'Finish the seeded loaf: seeds + rye + oats, WARM oven (not hot).';
+  if (!s.keySurfaced) return 'Warm the oven and watch Mother rise; hot is fast but collapses without honey.';
+  if (!has(s, 'brass-key') && !s.doorUnlocked) return 'Take the brass key off Mother\'s risen dough.';
+  if (!s.doorUnlocked) return 'Unlock the chained door with the brass key.';
+  return 'Open the door. Dawn is yours.';
+}
+
 export function hintTier(s) {
-  const stalled = s.elapsed - s.lastProgressAt;
-  if (stalled < 45 && s.wrongSinceProgress < 3) return 1;
-  if (stalled < 90 && s.wrongSinceProgress < 6) return 2;
-  return 3;
+  const stall = s.elapsed - s.lastProgressAt;
+  if (stall >= 90 || s.wrongMoves >= 6) return 3;
+  if (stall >= 45 || s.wrongMoves >= 3) return 2;
+  return 1;
 }
+
 export function hint(s) {
   s.hintsUsed++;
   const tier = hintTier(s);
   const step = nextStep(s);
-  const v = s.variant;
-  let text;
-  if (tier === 1) {
-    text = 'Hint (gentle): everything you need is in plain sight — recipe card, thermometer note, chalkboard, cat bowl. Journal on J. Specifics unlock after a 45s stall or 3 wrong moves.';
-  } else if (!s.vented) {
-    text = tier === 2 ? 'Hint: the cabinet gauge lies in steam. Something hisses above the oven…' : 'Hint: click the steam valve (above the oven, left) to vent it, then the dial obeys.';
-  } else if (!s.locks.dial) {
-    text = tier === 2 ? `Hint: the thermometer note by the cabinet names Mother's temperature.` : `Hint: set the cabinet dial to ${v.dialTemp}°C and press SET.`;
-  } else if (!has(s, 'measured-salt') && !has(s, 'feed-mix') && !s.fed) {
-    text = tier === 2 ? 'Hint: Mother wants her salt weighed, not guessed.' : `Hint: click the brass scale, dial in exactly ${v.salt}g, press CHECK.`;
-  } else if (!s.catFed && !has(s, 'feed-mix') && !s.fed) {
-    text = tier === 2 ? 'Hint: you cannot stir without a spoon, and someone furry has it.' : 'Hint: click the window cat with the milk in your pockets — milk first, spoon second.';
-  } else if (!has(s, 'feed-mix') && !s.fed) {
-    text = 'Hint: click the mixing bowl to stir flour + water + exact salt with the spoon.';
-  } else if (!s.fed) {
-    text = 'Hint: click Mother\'s jar to feed her the stirred mix.';
-  } else if (!s.keySurfaced) {
-    text = tier === 2 ? 'Hint: warmth hurries Mother; too much heat collapses her.' : 'Hint: stoke the oven to WARM (one click). HOT is faster but fills overproof — bank it down in time. Honey (clock chime) adds +50%.';
-  } else if (!s.keyTaken) {
-    text = 'Hint: the key has surfaced — click Mother\'s jar to take it.';
-  } else if (!s.locks.keypad) {
-    text = tier === 2 ? 'Hint: the recipe card is the pantry code, in plain sight.' : `Hint: pantry code = first digit of ${v.flour} · ${v.water} · ${v.starter} · ${v.salt} = ${v.code}.`;
-  } else if (!s.locks.chain) {
-    text = 'Hint: click the chained door with the brass key, then click it again to leave. Loaf and cat are optional glory.';
-  } else {
-    text = step ? `Hint: next — ${step.label}.` : 'Hint: click the door. Dawn. Go.';
-  }
-  say(s, text);
-  return text;
+  if (tier === 1) return `gentle hint: something in plain sight knows the next step. (${step.split('—')[0].split(':')[0]}…)`;
+  if (tier === 2) return `hint: ${step}`;
+  return `specific hint: ${step} Every clue for it is already in the room.`;
 }
-
-// --- simulation tick ----------------------------------------------------------
-export function tick(s, dt) {
-  if (s.screen === 'cover' || s.screen === 'ending' || s.screen === 'paused') return;
-  s.elapsed += dt;
-  s.timeLeft = Math.max(0, s.timeLeft - dt);
-  if (s.timeLeft <= 0) { finish(s, 'sunrise'); return; }
-  if (s.fed && !s.keySurfaced) {
-    const heat = [1, 2, 3.4][s.oven];
-    const rate = 1.15 * heat * (s.honeyBoost ? 1.5 : 1); // rise % per second
-    s.rise = Math.min(100, s.rise + rate * dt);
-    if (s.oven === 2) s.overproof += (s.saltSteady ? 4.6 : 5.5) * dt; // full-hot without honey collapses just before the key surfaces; honey or banking down saves her
-    else s.overproof = Math.max(0, s.overproof - 2.2 * dt);
-    if (s.overproof >= 100) { s.rise = 12; finish(s, 'overproof'); return; }
-    if (s.rise >= 100) {
-      s.keySurfaced = true; unlockAchievement(s, 'mother-risen'); markProgress(s); s.fx.flash = 1;
-      say(s, 'Mother has risen to the rim — and lifted the brass key with her. Click the jar!');
-    }
-  } else {
-    s.overproof = Math.max(0, s.overproof - 2.2 * dt);
-  }
-}
-
-export function finish(s, endingId) {
-  s.ending = endingId;
-  s.screen = 'ending';
-  if (endingById(endingId).escaped) {
-    if (s.hintsUsed === 0) unlockAchievement(s, 'no-hints');
-    if (s.timeLeft >= 240) unlockAchievement(s, 'speed-dawn');
-  }
-  s.score = computeScore(s);
-  s.grade = gradeForScore(s.score, endingById(endingId).escaped);
-}
-export { computeScore };
